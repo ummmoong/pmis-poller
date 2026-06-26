@@ -1,0 +1,2 @@
+-- PMIS-PLANTNLTHAN.sql
+-- 여기에 실제 SQL 내용 붙여넣기
