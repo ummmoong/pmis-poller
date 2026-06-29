@@ -1,2 +1,25 @@
--- PMIS-PLANTNLTHAN.sql
--- 여기에 실제 SQL 내용 붙여넣기
+Select [TimeStamp],Cast(MaDDo as varchar(255)) as tagname, cast(GiaTri as real) as [value], 0 as [Status]
+from
+(
+SELECT Ngay, MaDDo, Raw_time, [TimeStamp] = Dateadd(minute,(cast(Substring(Raw_time,2,2) as int)-1)*30,Ngay), GiaTri
+FROM (
+Select Ngay, Concat(MaDDo,'_',kenh) as MaDDo, ISNULL(G1,0) as G1,  ISNULL(G2,0) as G2, ISNULL(G3,0) as G3, ISNULL(G4,0) as G4, ISNULL(G5,0) as G5, ISNULL(G6,0) as G6, ISNULL(G7,0) as G7
+, ISNULL(G8,0) as G8, ISNULL(G9,0) as G9, ISNULL(G10,0) as G10, ISNULL(G11,0) as G11, ISNULL(G12,0) as G12, ISNULL(G13,0) as G13, ISNULL(G14,0) as G14, ISNULL(G15,0) as G15
+, ISNULL(G16,0) as G16, ISNULL(G17,0) as G17, ISNULL(G18,0) as G18, ISNULL(G19,0) as G19, ISNULL(G20,0) as G20, ISNULL(G21,0) as G21, ISNULL(G22,0) as G22, ISNULL(G23,0) as G23, ISNULL(G24,0) as G24
+, ISNULL(G25,0) as G25, ISNULL(G26,0) as G26, ISNULL(G27,0) as G27, ISNULL(G28,0) as G28, ISNULL(G29,0) as G29, ISNULL(G30,0) as G30, ISNULL(G31,0) as G31, ISNULL(G32,0) as G32, ISNULL(G33,0) as G33, ISNULL(G34,0) as G34
+, ISNULL(G35,0) as G35, ISNULL(G36,0) as G36, ISNULL(G37,0) as G37, ISNULL(G38,0) as G38, ISNULL(G39,0) as G39, ISNULL(G40,0) as G40, ISNULL(G41,0) as G41, ISNULL(G42,0) as G42, ISNULL(G43,0) as G43, ISNULL(G44,0) as G44,
+ISNULL(G45,0) as G45, ISNULL(G46,0) as G46, ISNULL(G47,0) as G47, ISNULL(G48,0) as G48
+from P_SLCTO
+WHERE (MaDDo in ('G13901S0000281','G13901S0000282','G13901S0000283','G13901S0000941','G13901S0000942','G13901S0000943','G13901S0000944','G13901S0000901','G13901S0000902')and Kenh in ('kWhGiao') and Ngay > DATEADD(day,-2,getdate()))
+Or (MaDDo in ('G13901S0000281','G13901S0000283','G13901S0000901','G13901S0000902') and Kenh in ('kWhNhan') and Ngay > DATEADD(day,-2,getdate()))
+) as CongSuat_raw
+UNPIVOT
+(
+	GiaTri
+	For Raw_time in (G1, G2, G3, G4, G5, G6, G7, G8, G9, G10, G11, G12, G13, G14, G15, G16, G17, G18, G19, G20, G21,
+G22, G23, G24, G25, G26, G27, G28, G29, G30, G31, G32, G33, G34, G35, G36, G37, G38, G39, G40,
+G41, G42, G43, G44, G45, G46, G47, G48)
+) as CongSuat
+) as CongSuat_PI
+where [TimeStamp] < GETDATE()
+order by tagname, [TimeStamp];

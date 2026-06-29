@@ -1,0 +1,1 @@
+SELECT TOP (10) DATEADD(DAY,1,[DAY]) as [DAY] ,[NLThanNhap]  FROM [QLKT_SXD].[dbo].[BSX_VH_PLANT_NL_THAN] order by [DAY] desc;
