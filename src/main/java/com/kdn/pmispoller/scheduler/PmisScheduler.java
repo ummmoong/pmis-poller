@@ -5,8 +5,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+
+import java.util.Arrays;
+import java.util.Comparator;
 
 @Component
 public class PmisScheduler {
@@ -21,20 +26,21 @@ public class PmisScheduler {
 
     @Scheduled(fixedDelayString = "${pmis.poll.interval}")
     public void pollAll() {
-        logger.info("===== PMIS 폴링 시작 =====");
+        logger.info("===== PMIS polling start =====");
 
-        pmisQueryService.executeAndProduce("PMIS-PLANTNLTHAN.sql", topicOrg);
-        pmisQueryService.executeAndProduce("PMIS-VHUNITDAY.sql", topicOrg);
-        pmisQueryService.executeAndProduce("PMIS_SLDNM.sql", topicOrg);
-        pmisQueryService.executeAndProduce("PMIS_CSNMD.sql", topicOrg);
-        pmisQueryService.executeAndProduce("PMIS_VT2.sql", topicOrg);
-        pmisQueryService.executeAndProduce("PMIS-TONG-DIEN-NANG-NHAN.sql", topicOrg);
-        pmisQueryService.executeAndProduce("PMIS-NLDAUDOTON.sql", topicOrg);
-        pmisQueryService.executeAndProduce("PMIS-ETDSXD-U1.sql", topicOrg);
-        pmisQueryService.executeAndProduce("PMIS-ETDSXD-U2.sql", topicOrg);
-        pmisQueryService.executeAndProduce("PMIS-NLTHANNHAP.sql", topicOrg);
-        pmisQueryService.executeAndProduce("PMIS-NLTHANTONTC.sql", topicOrg);
+        try {
+            PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+            Resource[] resources = resolver.getResources("classpath:sql/*.sql");
+            Arrays.sort(resources, Comparator.comparing(Resource::getFilename));
 
-        logger.info("===== PMIS 폴링 완료 =====");
+            for (Resource resource : resources) {
+                String filename = resource.getFilename();
+                pmisQueryService.executeAndProduce(filename, topicOrg);
+            }
+        } catch (Exception e) {
+            logger.error("SQL file scan error: {}", e.getMessage(), e);
+        }
+
+        logger.info("===== PMIS polling done =====");
     }
 }

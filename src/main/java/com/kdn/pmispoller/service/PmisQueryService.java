@@ -44,9 +44,9 @@ public class PmisQueryService {
             try (InputStreamReader reader = new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8)) {
                 tagMapping.load(reader);
             }
-            logger.info("태그 매핑 로드 완료: {}개", tagMapping.size());
+            logger.info("Tag mapping loaded: {} entries", tagMapping.size());
         } catch (Exception e) {
-            logger.error("태그 매핑 로드 실패: {}", e.getMessage(), e);
+            logger.error("Failed to load tag mapping: {}", e.getMessage(), e);
         }
     }
 
@@ -54,7 +54,7 @@ public class PmisQueryService {
         try {
             String sql = readSqlFile(sqlFile);
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql);
-            logger.info("[{}] 조회 결과: {}건", sqlFile, rows.size());
+            logger.info("[{}] Query result: {} rows", sqlFile, rows.size());
 
             // 매핑 조회용 prefix (확장자 제거)
             String sqlKey = sqlFile.replace(".sql", "");
@@ -68,14 +68,14 @@ public class PmisQueryService {
                 }
             }
 
-            logger.info("[{}] Kafka produce 완료: {} -> {}건", sqlFile, topic, messageCount);
+            logger.info("[{}] Kafka produce done: {} -> {} messages", sqlFile, topic, messageCount);
 
         } catch (Exception e) {
-            logger.error("[{}] 실행 오류: {}", sqlFile, e.getMessage(), e);
+            logger.error("[{}] Execution error: {}", sqlFile, e.getMessage(), e);
         }
     }
 
-    // VT2 전용: TimeStamp→OriTime, tagname→org_tag, value→Val
+    // VT2 specific: TimeStamp->OriTime, tagname->org_tag, value->Val
     private int produceVt2Row(Map<String, Object> row, String topic) throws Exception {
         Object tsValue = row.get("TimeStamp");
         Object tagnameValue = row.get("tagname");
@@ -101,7 +101,7 @@ public class PmisQueryService {
         return 1;
     }
 
-    // 일반 SQL: DAY→OriTime, 컬럼명→매핑→org_tag
+    // Standard SQL: DAY->OriTime, column name->mapping->org_tag
     private int produceStandardRow(Map<String, Object> row, String sqlKey, String sqlFile, String topic) throws Exception {
         String oriTime = null;
         Object dayValue = row.get("DAY");
@@ -120,7 +120,7 @@ public class PmisQueryService {
             String mappingKey = sqlKey + "." + colName;
             String piTag = tagMapping.getProperty(mappingKey);
             if (piTag == null) {
-                logger.debug("[{}] 매핑 없음, skip: {}", sqlFile, mappingKey);
+                logger.debug("[{}] No mapping found, skip: {}", sqlFile, mappingKey);
                 continue;
             }
 
