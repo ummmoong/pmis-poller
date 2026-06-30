@@ -92,6 +92,7 @@ public class PmisQueryService {
 
         Map<String, Object> message = new LinkedHashMap<>();
         message.put("OriTime", oriTime);
+        message.put("ColTime", oriTime);
         message.put("Qual", "GOOD");
         message.put("org_tag", tagnameValue.toString());
         message.put("Val", valValue.toString());
@@ -135,6 +136,7 @@ public class PmisQueryService {
 
             Map<String, Object> message = new LinkedHashMap<>();
             message.put("OriTime", oriTime);
+            message.put("ColTime", oriTime);
             message.put("Qual", "GOOD");
             message.put("org_tag", piTag);
             message.put("Val", strVal);
