@@ -19,6 +19,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 @Service
 public class PmisQueryService {
@@ -32,43 +33,116 @@ public class PmisQueryService {
     private KafkaTemplate<String, String> kafkaTemplate;
 
     private final ObjectMapper objectMapper;
+    private final Properties tagMapping = new Properties();
 
     public PmisQueryService() {
         objectMapper = new ObjectMapper();
         objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        objectMapper.setDateFormat(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss"));
+
+        try {
+            ClassPathResource resource = new ClassPathResource("config/tag-mapping.properties");
+            try (InputStreamReader reader = new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8)) {
+                tagMapping.load(reader);
+            }
+            logger.info("태그 매핑 로드 완료: {}개", tagMapping.size());
+        } catch (Exception e) {
+            logger.error("태그 매핑 로드 실패: {}", e.getMessage(), e);
+        }
     }
 
     public void executeAndProduce(String sqlFile, String topic) {
         try {
-            // SQL 파일 읽기
             String sql = readSqlFile(sqlFile);
-
-            // 쿼리 실행
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql);
             logger.info("[{}] 조회 결과: {}건", sqlFile, rows.size());
 
-            // 행마다 JSON으로 Kafka produce
+            // 매핑 조회용 prefix (확장자 제거)
+            String sqlKey = sqlFile.replace(".sql", "");
+            int messageCount = 0;
+
             for (Map<String, Object> row : rows) {
-                // Date/Timestamp 값을 문자열로 변환
-                Map<String, Object> convertedRow = new LinkedHashMap<>();
-                for (Map.Entry<String, Object> entry : row.entrySet()) {
-                    if (entry.getValue() instanceof Date) {
-                        convertedRow.put(entry.getKey(),
-                            new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format((Date) entry.getValue()));
-                    } else {
-                        convertedRow.put(entry.getKey(), entry.getValue());
-                    }
+                if ("PMIS_VT2.sql".equals(sqlFile)) {
+                    messageCount += produceVt2Row(row, topic);
+                } else {
+                    messageCount += produceStandardRow(row, sqlKey, sqlFile, topic);
                 }
-                String json = objectMapper.writeValueAsString(convertedRow);
-                kafkaTemplate.send(topic, json);
             }
 
-            logger.info("[{}] Kafka produce 완료: {} -> {}건", sqlFile, topic, rows.size());
+            logger.info("[{}] Kafka produce 완료: {} -> {}건", sqlFile, topic, messageCount);
 
         } catch (Exception e) {
             logger.error("[{}] 실행 오류: {}", sqlFile, e.getMessage(), e);
         }
+    }
+
+    // VT2 전용: TimeStamp→OriTime, tagname→org_tag, value→Val
+    private int produceVt2Row(Map<String, Object> row, String topic) throws Exception {
+        Object tsValue = row.get("TimeStamp");
+        Object tagnameValue = row.get("tagname");
+        Object valValue = row.get("value");
+
+        if (tagnameValue == null || valValue == null) return 0;
+
+        String oriTime = null;
+        if (tsValue instanceof Date) {
+            oriTime = new SimpleDateFormat("yyyyMMddHHmmss.SSS").format((Date) tsValue);
+        } else if (tsValue != null) {
+            oriTime = tsValue.toString();
+        }
+
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("OriTime", oriTime);
+        message.put("Qual", "GOOD");
+        message.put("org_tag", tagnameValue.toString());
+        message.put("Val", valValue.toString());
+
+        kafkaTemplate.send(topic, tagnameValue.toString(), objectMapper.writeValueAsString(message));
+        return 1;
+    }
+
+    // 일반 SQL: DAY→OriTime, 컬럼명→매핑→org_tag
+    private int produceStandardRow(Map<String, Object> row, String sqlKey, String sqlFile, String topic) throws Exception {
+        String oriTime = null;
+        Object dayValue = row.get("DAY");
+        if (dayValue instanceof Date) {
+            oriTime = new SimpleDateFormat("yyyyMMddHHmmss.SSS").format((Date) dayValue);
+        } else if (dayValue != null) {
+            oriTime = dayValue.toString();
+        }
+
+        int count = 0;
+        for (Map.Entry<String, Object> entry : row.entrySet()) {
+            String colName = entry.getKey();
+
+            if ("DAY".equalsIgnoreCase(colName)) continue;
+
+            String mappingKey = sqlKey + "." + colName;
+            String piTag = tagMapping.getProperty(mappingKey);
+            if (piTag == null) {
+                logger.debug("[{}] 매핑 없음, skip: {}", sqlFile, mappingKey);
+                continue;
+            }
+
+            Object value = entry.getValue();
+            String strVal;
+            if (value instanceof Date) {
+                strVal = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format((Date) value);
+            } else if (value == null) {
+                strVal = null;
+            } else {
+                strVal = value.toString();
+            }
+
+            Map<String, Object> message = new LinkedHashMap<>();
+            message.put("OriTime", oriTime);
+            message.put("Qual", "GOOD");
+            message.put("org_tag", piTag);
+            message.put("Val", strVal);
+
+            kafkaTemplate.send(topic, piTag, objectMapper.writeValueAsString(message));
+            count++;
+        }
+        return count;
     }
 
     private String readSqlFile(String fileName) throws Exception {
